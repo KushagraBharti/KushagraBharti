@@ -1,42 +1,108 @@
-"""Original PB&J mascot: a layered, hand-drawn vector sandwich."""
-import random
+"""PB&J, a hand-drawn wedge inspired by the sandwich in Kushagra's film.
 
-BREAD = "M -80 75 Q -89 72 -90 59 L -87 -30 Q -110 -43 -98 -66 Q -88 -87 -56 -95 Q -20 -102 0 -81 Q 25 -103 60 -94 Q 94 -86 100 -63 Q 108 -43 88 -29 L 88 57 Q 88 75 72 77 Z"
-INNER = "M -73 62 Q -78 59 -78 49 L -74 -35 Q -94 -46 -85 -61 Q -72 -79 -49 -82 Q -15 -86 0 -65 Q 20 -87 47 -82 Q 74 -78 85 -63 Q 96 -46 74 -34 L 76 47 Q 77 62 64 63 Z"
-def defs():
-    return f'''<linearGradient id="crust" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#eba951"/><stop offset=".43" stop-color="#c77e37"/><stop offset="1" stop-color="#965022"/></linearGradient>
-    <linearGradient id="crumb" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fff6d8"/><stop offset=".52" stop-color="#fce3ad"/><stop offset="1" stop-color="#e9bd7b"/></linearGradient>
-    <linearGradient id="jelly" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8658c"/><stop offset=".45" stop-color="#a72d66"/><stop offset="1" stop-color="#5f214f"/></linearGradient>
-    <linearGradient id="butter" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e7b470"/><stop offset="1" stop-color="#a9622b"/></linearGradient>
-    <mask id="bitemask" x="-150" y="-140" width="300" height="280" maskUnits="userSpaceOnUse"><rect x="-150" y="-140" width="300" height="280" fill="white"/><circle cx="100" cy="-93" r="28" fill="black"/><circle cx="122" cy="-73" r="20" fill="black"/><circle cx="83" cy="-111" r="22" fill="black"/></mask><clipPath id="crumbclip"><path d="{INNER}"/></clipPath>
-    <filter id="toastshadow" x="-35%" y="-35%" width="180%" height="190%"><feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#1b0b22" flood-opacity=".25"/></filter>'''
+The character lives inside Mochi's original entrance, hop and breathing groups.
+All points below use the same 830 by 260 viewBox as the profile card.
+"""
 
-def draw(mood="curious"):
-    rng=random.Random(142)
-    texture="".join(f'<ellipse cx="{rng.randrange(-80,79)}" cy="{rng.randrange(-82,63)}" rx="{rng.uniform(.45,2.0):.2f}" ry="{rng.uniform(.35,1.0):.2f}" fill="{rng.choice(["#b9753b","#efc679","#fff7e2"])}" opacity="{rng.uniform(.10,.32):.2f}"/>' for _ in range(170))
-    if mood=="resting":
-        eyes='<path d="M-39 -4 q 10 8 20 0 M20 -4 q 10 8 20 0" fill="none" stroke="#43281d" stroke-width="3.4" stroke-linecap="round"/>'
-        mouth='<path d="M-5 19 q5 2 10 0" stroke="#754136" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
-    elif mood=="celebrating":
-        eyes='<path d="M-42 -2 q 10 -14 20 0 M18 -2 q10 -14 20 0" fill="none" stroke="#43281d" stroke-width="4.2" stroke-linecap="round"/>'
-        mouth='<path d="M-12 13 Q0 23 12 13 Q6 31 0 31 Q-8 30 -12 13Z" fill="#652a3d"/><path d="M-6 27 Q0 21 6 27" stroke="#eb829b" stroke-width="2.2" stroke-linecap="round"/>'
+import mochi
+
+# Move each original accessory to sit on the peak of a triangular slice.
+# Each tuple gives the x/y adjustment, scale and angle about the head.
+COSTUME = {
+    "beanie": (-8, -12, 0.61, 6),
+    "nightcap": (-10, -6, 0.83, -7),
+    "party": (-13, -6, 0.83, 3),
+    "witch": (-11, -9, 0.7, 0),
+    "pencil": (4, 2.5, 0.959, -12.7),
+}
+
+# Each layer has its own edge. The two fillings press out between the slices.
+BACK = "M-23-38Q-14-59 1-56Q6-56 15-46Q34-23 59 5Q74 22 57 32Q44 40 29 42L-22 3Z"
+EDGE = "M-22-41Q-6-61 4-51Q22-32 34-16Q50 2 59 16Q63 28 52 33L28 42Z"
+PEANUT = (
+    "M-20-43Q-13-55-4-51Q5-48 9-42Q13-38 15-32Q27-21 30-15Q41-9 43 0Q53 11 54 23Q53 32 43 38L28 40Z"
+)
+JELLY = (
+    "M-24-41C-20-46-17-51-9-48Q-2-46 3-38Q5-35 12-29"
+    "C19-26 18-20 25-16Q33-11 36-3Q46 5 48 13Q56 27 44 36Q39 39 29 40Z"
+)
+CRUST = (
+    "M-60 19C-52 1-42-20-29-39Q-21-52-10-41C10-21 27 0 43 22Q54 39 34 41Q-5 46-47 41Q-68 40-60 19Z"
+)
+FRONT = "M-54 22Q-40-12-24-36Q-20-43-14-37C4-19 20 0 38 24Q45 35 33 36Q-5 41-45 36Q-60 35-54 22Z"
+DROP = "M14-25Q12-21 16-18Q21-14 20-10C19-2 27-2 27-8Q27-13 33-8L28-14Z"
+
+
+def gradient(name, colors, center=None):
+    kind = "radialGradient" if center else "linearGradient"
+    if center:
+        x, y, r = center
+        pos = f'cx="{x}" cy="{y}" r="{r}"'
     else:
-        eyes=f'<g class="blink"><ellipse cx="-29" cy="-5" rx="6.4" ry="9" fill="#3a2623"/><ellipse cx="29" cy="-5" rx="6.4" ry="9" fill="#3a2623"/><circle cx="-26" cy="-8" r="2" fill="#fff9e7"/><circle cx="32" cy="-8" r="2" fill="#fff9e7"/></g>'
-        mouth='<path d="M-9 15 Q0 23 9 15" stroke="#5d382e" stroke-width="2.9" fill="none" stroke-linecap="round"/>'
-    arms = '<path d="M-81 35 Q-111 38 -114 17 M93 31 Q119 13 119 -2" stroke="#7e452a" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="-114" cy="17" r="6.4" fill="#c98c58"/><circle cx="119" cy="-2" r="6.4" fill="#c98c58"/>' if mood=="celebrating" else '<path d="M-82 29 Q-108 45 -112 32 M94 28 Q117 39 120 25" stroke="#7e452a" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="-112" cy="32" r="6.4" fill="#c98c58"/><circle cx="120" cy="25" r="6.4" fill="#c98c58"/>'
-    return f'''<g>
-    <g stroke="#70422c" stroke-width="5" fill="none" stroke-linecap="round"><path d="M-41 69 Q-47 90 -52 92 l-8 0"/><path d="M41 69 Q50 90 55 91 l8 0"/></g>
-    {arms}
-    <g mask="url(#bitemask)">
-    <path d="{BREAD}" transform="translate(20 -12)" fill="url(#crust)" stroke="#9a5c2e" stroke-width="1.4"/>
-    <path d="{INNER}" transform="translate(20 -12)" fill="#edbd77"/>
-    <path d="{BREAD}" transform="translate(15 -8)" fill="url(#butter)" stroke="#985a2d" stroke-width="1.8"/>
-    <path d="{BREAD}" transform="translate(9 -4)" fill="url(#jelly)" stroke="#76224f" stroke-width="2.2"/>
-    <path d="M82 32 Q101 37 101 51 Q101 61 94 60 Q88 59 91 47Z" fill="#aa3665"/><path d="M94 44 Q98 46 96 52" stroke="#f08bac" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-    <path d="{BREAD}" fill="url(#crust)" stroke="#9f632f" stroke-width="1.2"/>
-    <path d="{INNER}" fill="url(#crumb)"/>
-    <g clip-path="url(#crumbclip)">{texture}<path d="M-78 -34 Q-96 -47 -83 -63 Q-66 -85 -46 -80" stroke="#fff7df" stroke-width="3.6" fill="none" opacity=".68" stroke-linecap="round"/></g>
-    </g><path d="M-62 -68 L-42 -56 M-49 -75 L-28 -63 M-21 51 L-5 61 M-7 43 L10 55" stroke="#b27849" stroke-width="2.4" opacity=".22" stroke-linecap="round"/>
-    <ellipse cx="-48" cy="9" rx="10" ry="5" fill="#de877c" opacity=".62"/><ellipse cx="48" cy="9" rx="10" ry="5" fill="#de877c" opacity=".62"/>
-    {eyes}{mouth}<circle cx="113" cy="-83" r="2.8" fill="#edc88c"/><circle cx="122" cy="-92" r="1.8" fill="#d99857"/><circle cx="110" cy="-111" r="1.8" fill="#edc88c"/>
-    </g>'''
+        pos = 'x1=".5" y1="0" x2=".5" y2="1"'
+    stops = "".join(
+        f'<stop offset="{i / (len(colors) - 1):.3f}" stop-color="#{color}"/>'
+        for i, color in enumerate(colors)
+    )
+    return f'<{kind} id="{name}" {pos}>{stops}</{kind}>'
+
+
+def bread():
+    """Soft upper light, two golden crusts and a strawberry seam."""
+    paint = "".join(
+        [
+            gradient("back", ("ffd18b", "ce6d39", "9b4e2d")),
+            gradient("side", ("fff3ce", "ffd999", "f7bc75", "b96f44"), (0.51, 0.14, 0.94)),
+            gradient("peanut", ("fbb652", "df842c", "c55a1a", "a14223")),
+            gradient("preserve", ("ff7983", "c92851", "8a183e", "5c1d38"), (0.62, 0.09, 0.87)),
+            gradient("crust", ("ffd388", "df833e", "b36133", "77362d"), (0.46, 0.08, 0.98)),
+            gradient("surface", ("fff9e6", "ffebc2", "f5d093", "da8b5b"), (0.54, 0.24, 0.92)),
+            gradient("drip", ("e64a68", "c92550", "9c1843"), (0.63, 0.1, 0.89)),
+            gradient("blush", ("fe8f6e", "f9bb81", "faded0"), (0.5, 0.5, 0.53)),
+        ]
+    )
+    return f"""<g id="sandwich" filter="url(#paint)">
+      <defs>{paint}</defs>
+      <g transform="translate({mochi.CX - 2} {mochi.CY + 1}) scale(.93 .98)">
+        <path fill="url(#back)" d="{BACK}"/>
+        <path fill="url(#side)" d="{EDGE}"/>
+        <path fill="url(#peanut)" d="{PEANUT}"/>
+        <path fill="url(#preserve)" d="{JELLY}"/>
+        <path fill="url(#crust)" d="{CRUST}"/>
+        <path fill="url(#surface)" d="{FRONT}"/>
+        <path fill="#fff3cc" opacity=".65" d="M-54 21Q-39-17-24-36Q-20-41-16-39Q-22-38-31-20Q-46 7-54 21Z"/>
+        <path class="jam" fill="url(#drip)" d="{DROP}"/>
+        <path fill="#ffb8a5" opacity=".61" d="M-9-46Q1-41 2-37L11-29Q8-30 4-32Q-1-40-9-46Z"/>
+        <g fill="#ae5d35" fill-opacity=".34">
+          <ellipse cx="-24" cy="-13" rx="2.1" ry="1.62"/><circle cx="-18" cy="-16" r="1.18"/>
+          <circle cx="-21" cy="-21" r=".77"/><circle cx="6" cy="-7" r="1.22"/>
+          <circle cx="-4" cy="26" r="1.44"/><circle cx="-9" cy="24" r=".9"/><circle cx="-41" cy="24" r=".95"/>
+        </g>
+        <g opacity=".31" fill="url(#blush)">
+          <ellipse cx="-35" cy="21" rx="8" ry="5"/><ellipse cx="8" cy="20" rx="8" ry="5"/>
+        </g>
+      </g>
+    </g>"""
+
+
+def position(art, dx, dy, scale, angle=0):
+    """Reposition the source drawing without touching the animations within it."""
+    x, y = mochi.CX, mochi.CY
+    return f'<g transform="translate({x + dx} {y + dy}) rotate({angle}) scale({scale}) translate({-x} {-y})">{art}</g>'
+
+
+def sandwich(state, eyes):
+    """Fit Mochi's own gaze and wardrobe to the bread, with the pencil tucked behind."""
+    items = state["items"]
+    hat = next((item for item in items if item in COSTUME and item != "pencil"), None)
+    pencil = position(mochi.pencil(), *COSTUME["pencil"]) if "pencil" in items and not hat else ""
+    scarf = position(mochi.scarf(moving=True), -1, 8, "1.2 .85") if "scarf" in items else ""
+    cap = position(mochi.hat(hat), *COSTUME[hat]) if hat else ""
+    return "".join(
+        [
+            f'<g class="pencil"><g filter="url(#cut)">{pencil}</g></g>' if pencil else "",
+            bread(),
+            position(eyes, -14, 11, 0.694),
+            f'<g filter="url(#cut)">{scarf}<g class="hat">{cap}</g></g>',
+        ]
+    )

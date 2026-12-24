@@ -1,24 +1,33 @@
-name: Mochi
+name: "PB&J profile"
 on:
   schedule:
     - cron: "23 */6 * * *"
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/mochi.yml"]
+    paths: [".github/workflows/mochi.yml", "pbj/*.py", "pbj/*.woff2", "pbj/paper/*.png", "pbj/LICENSE", "pbj/OFL.txt"]
 permissions:
   contents: write
 concurrency:
   group: mochi-profile
   cancel-in-progress: false
 jobs:
-  mochi:
+  pbj:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: sohamd22/mochi-github@50eeec2f033252728b271a78f799b10d6996973a # v1
-        with:
-          name: Kushagra Bharti
-          role: Building and researching AI
-          fields: AI agents, RL environments, quantitative systems
+      - name: Check fixture calendars
+        run: python3 -B pbj/test_profile.py -v
+      - name: Render both themes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B pbj/profile.py --user "${{ github.repository_owner }}"
+      - name: Save changed artwork
+        run: |
+          git add -- pbj-light.svg pbj-dark.svg pbj-light-still.svg pbj-dark-still.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh PB&J'
+          git push
